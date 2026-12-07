@@ -1,0 +1,763 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090b18">
+  <title>NEON STACK — 테트리스</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #090b18;
+      --panel: rgba(17, 20, 39, .82);
+      --line: rgba(151, 164, 255, .16);
+      --muted: #8188aa;
+      --text: #f3f5ff;
+      --cyan: #57f4ff;
+      --pink: #ff54c8;
+      --violet: #9c72ff;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      min-width: 320px;
+      min-height: 100vh;
+      margin: 0;
+      overflow-x: hidden;
+      background:
+        radial-gradient(ellipse at 50% 42%, rgba(52, 39, 120, .25), transparent 54%),
+        radial-gradient(ellipse at 12% 90%, rgba(13, 118, 156, .12), transparent 36%),
+        var(--bg);
+      color: var(--text);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    body::before {
+      position: fixed;
+      z-index: -1;
+      inset: 0;
+      background-image: linear-gradient(rgba(133, 146, 255, .035) 1px, transparent 1px), linear-gradient(90deg, rgba(133, 146, 255, .035) 1px, transparent 1px);
+      background-size: 44px 44px;
+      content: "";
+      mask-image: linear-gradient(transparent, black 18%, black 82%, transparent);
+      pointer-events: none;
+    }
+
+    .app { width: min(100% - 32px, 910px); margin: 0 auto; padding: 28px 0 34px; }
+    .topbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 24px; }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-mark {
+      display: grid;
+      width: 40px;
+      height: 40px;
+      place-items: center;
+      border: 1px solid rgba(87, 244, 255, .38);
+      border-radius: 12px;
+      background: rgba(87, 244, 255, .08);
+      box-shadow: 0 0 22px rgba(87, 244, 255, .12), inset 0 0 16px rgba(87, 244, 255, .07);
+      color: var(--cyan);
+      font-size: 21px;
+    }
+    .brand-name { margin: 0; font-size: 14px; font-weight: 850; letter-spacing: .19em; }
+    .brand-sub { margin-top: 3px; color: var(--muted); font-size: 10px; letter-spacing: .15em; }
+    .top-actions { display: flex; gap: 8px; }
+    button { font: inherit; }
+    .icon-button, .action-button, .keycap {
+      border: 1px solid var(--line);
+      color: var(--text);
+      background: rgba(21, 24, 46, .74);
+    }
+    .icon-button {
+      display: grid;
+      width: 38px;
+      height: 38px;
+      place-items: center;
+      border-radius: 11px;
+      color: #b7bddc;
+      cursor: pointer;
+      transition: border-color .2s, color .2s, background .2s;
+    }
+    .icon-button:hover { border-color: rgba(87, 244, 255, .5); color: var(--cyan); }
+
+    .game-layout {
+      display: grid;
+      grid-template-columns: minmax(150px, 1fr) 300px minmax(150px, 1fr);
+      align-items: start;
+      gap: 22px;
+    }
+    .side { display: grid; gap: 14px; padding-top: 12px; }
+    .panel {
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 15px;
+      background: var(--panel);
+      box-shadow: 0 12px 35px rgba(0, 0, 0, .15), inset 0 1px rgba(255, 255, 255, .025);
+      backdrop-filter: blur(12px);
+    }
+    .panel-heading {
+      padding: 13px 15px 0;
+      color: var(--muted);
+      font-size: 10px;
+      font-weight: 750;
+      letter-spacing: .17em;
+      text-transform: uppercase;
+    }
+    .stat-card { padding: 14px 15px 15px; }
+    .stat-value {
+      margin-top: 8px;
+      font-size: 25px;
+      font-variant-numeric: tabular-nums;
+      font-weight: 800;
+      letter-spacing: .03em;
+      text-shadow: 0 0 20px rgba(87, 244, 255, .2);
+    }
+    .stat-value.accent { color: var(--cyan); }
+    .stat-note { margin-top: 4px; color: #777e9f; font-size: 10px; }
+    .preview-wrap { display: grid; height: 96px; place-items: center; padding: 8px 12px 13px; }
+    .preview-wrap canvas { width: 112px; height: 78px; }
+    .hold-wrap { height: 90px; }
+    .side-note { padding: 15px; color: #8990af; font-size: 11px; line-height: 1.7; }
+    .side-note strong { color: #d7dcff; font-weight: 650; }
+
+    .board-shell {
+      position: relative;
+      width: 300px;
+      padding: 8px;
+      border: 1px solid rgba(131, 147, 255, .25);
+      border-radius: 17px;
+      background: linear-gradient(145deg, rgba(30, 34, 67, .92), rgba(11, 13, 28, .96));
+      box-shadow: 0 0 0 1px rgba(142, 128, 255, .07), 0 0 45px rgba(113, 69, 255, .17), 0 24px 70px rgba(0, 0, 0, .36);
+      transition: transform .12s;
+    }
+    .board-shell.shake { animation: shake .28s ease-out; }
+    @keyframes shake {
+      20% { transform: translate(-4px, 2px); }
+      42% { transform: translate(4px, -2px); }
+      65% { transform: translate(-2px, -1px); }
+    }
+    #board { display: block; width: 282px; height: 564px; border-radius: 10px; background: rgba(7, 9, 21, .94); }
+    .board-topline {
+      position: absolute;
+      top: -9px;
+      left: 50%;
+      width: 72px;
+      height: 2px;
+      transform: translateX(-50%);
+      background: var(--cyan);
+      box-shadow: 0 0 12px 2px rgba(87, 244, 255, .62);
+    }
+    .overlay {
+      position: absolute;
+      inset: 8px;
+      z-index: 2;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      border-radius: 10px;
+      background: rgba(8, 10, 25, .75);
+      text-align: center;
+      backdrop-filter: blur(5px);
+    }
+    .overlay.hidden { display: none; }
+    .overlay-kicker { color: var(--cyan); font-size: 10px; font-weight: 800; letter-spacing: .28em; }
+    .overlay h2 { margin: 12px 0 8px; font-size: 30px; letter-spacing: .04em; }
+    .overlay p { margin: 0 0 20px; color: #a0a6c4; font-size: 12px; }
+    .action-button {
+      min-width: 142px;
+      padding: 12px 19px;
+      border-color: rgba(87, 244, 255, .48);
+      border-radius: 10px;
+      background: linear-gradient(105deg, rgba(48, 119, 153, .38), rgba(114, 74, 190, .48));
+      box-shadow: 0 0 24px rgba(87, 244, 255, .14), inset 0 1px rgba(255, 255, 255, .12);
+      color: #f4fdff;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: .08em;
+      cursor: pointer;
+      transition: transform .2s, box-shadow .2s;
+    }
+    .action-button:hover { transform: translateY(-2px); box-shadow: 0 0 30px rgba(87, 244, 255, .25); }
+    .below-board { display: flex; justify-content: space-between; gap: 8px; margin-top: 12px; color: #787f9f; font-size: 10px; }
+    .below-board strong { color: #c8cdef; font-weight: 650; }
+    .progress { height: 3px; margin-top: 9px; overflow: hidden; border-radius: 5px; background: rgba(255, 255, 255, .08); }
+    .progress-fill { width: 0; height: 100%; background: linear-gradient(90deg, var(--cyan), var(--violet), var(--pink)); box-shadow: 0 0 10px var(--cyan); transition: width .25s; }
+    .keyboard { display: grid; gap: 10px; padding: 14px 15px 15px; }
+    .key-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: #9198b7; font-size: 10px; }
+    .keycap { min-width: 25px; padding: 4px 6px; border-radius: 6px; color: #cbd1f2; font-size: 9px; text-align: center; }
+    .controls-mobile { display: none; }
+    .footer { margin-top: 27px; color: #646b88; font-size: 10px; text-align: center; letter-spacing: .09em; }
+    .footer span { color: #8991b3; }
+
+    @media (max-width: 700px) {
+      .app { width: min(100% - 24px, 460px); padding-top: 18px; }
+      .topbar { margin-bottom: 17px; }
+      .game-layout { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+      .board-shell { grid-column: 1 / -1; grid-row: 1; justify-self: center; }
+      .side { grid-row: 2; gap: 10px; padding-top: 0; }
+      .side.right { grid-column: 2; }
+      .side.left { grid-column: 1; }
+      .panel-heading { padding: 11px 12px 0; }
+      .stat-card { padding: 11px 12px 12px; }
+      .stat-value { font-size: 21px; }
+      .preview-wrap { height: 83px; }
+      .side-note, .keyboard-panel { display: none; }
+      .controls-mobile { display: grid; grid-column: 1 / -1; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 2px; }
+      .touch-button {
+        min-height: 46px;
+        border: 1px solid var(--line);
+        border-radius: 11px;
+        background: rgba(22, 26, 50, .88);
+        color: #dce1ff;
+        font-size: 15px;
+        touch-action: none;
+        user-select: none;
+      }
+      .touch-button:active { border-color: rgba(87, 244, 255, .65); background: rgba(54, 74, 112, .85); color: var(--cyan); }
+      .touch-button small { display: block; margin-top: 2px; color: #8188aa; font-size: 8px; }
+      .footer { margin-top: 18px; }
+    }
+    @media (max-width: 350px) {
+      .board-shell { transform: scale(.92); transform-origin: top center; margin-bottom: -45px; }
+      .board-shell.shake { animation: none; }
+      .brand-name { font-size: 12px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">▦</div>
+        <div>
+          <h1 class="brand-name">NEON <span style="color: var(--cyan)">STACK</span></h1>
+          <div class="brand-sub">ARCADE · 001</div>
+        </div>
+      </div>
+      <div class="top-actions">
+        <button class="icon-button" id="sound-button" type="button" aria-label="사운드 켜기" title="사운드">♫</button>
+        <button class="icon-button" id="pause-button" type="button" aria-label="일시정지" title="일시정지">Ⅱ</button>
+      </div>
+    </header>
+
+    <section class="game-layout" aria-label="테트리스 게임">
+      <aside class="side left">
+        <section class="panel">
+          <div class="panel-heading">현재 점수</div>
+          <div class="stat-card">
+            <div class="stat-value accent" id="score">000000</div>
+            <div class="stat-note">최고 점수 <span id="best">000000</span></div>
+          </div>
+        </section>
+        <section class="panel">
+          <div class="panel-heading">레벨</div>
+          <div class="stat-card">
+            <div class="stat-value" id="level">01</div>
+            <div class="stat-note">레벨 <span id="level-note">01</span> · 속도가 점점 빨라져요</div>
+          </div>
+        </section>
+        <section class="panel keyboard-panel">
+          <div class="panel-heading">조작 방법</div>
+          <div class="keyboard">
+            <div class="key-row"><span>이동</span><span><kbd class="keycap">←</kbd> <kbd class="keycap">→</kbd></span></div>
+            <div class="key-row"><span>회전</span><kbd class="keycap">↑</kbd></div>
+            <div class="key-row"><span>빠르게 내리기</span><kbd class="keycap">↓</kbd></div>
+            <div class="key-row"><span>즉시 떨어뜨리기</span><kbd class="keycap">SPACE</kbd></div>
+            <div class="key-row"><span>블록 보관</span><kbd class="keycap">C</kbd></div>
+            <div class="key-row"><span>일시정지</span><kbd class="keycap">P</kbd></div>
+          </div>
+        </section>
+      </aside>
+
+      <div>
+        <div class="board-shell" id="board-shell">
+          <div class="board-topline"></div>
+          <canvas id="board" width="282" height="564" aria-label="테트리스 게임 보드"></canvas>
+          <div class="overlay" id="overlay">
+            <div class="overlay-kicker" id="overlay-kicker">SYSTEM READY</div>
+            <h2 id="overlay-title">준비됐나요?</h2>
+            <p id="overlay-copy">블록을 쌓고, 빛나는 콤보를 만드세요.</p>
+            <button class="action-button" id="start-button" type="button">게임 시작</button>
+          </div>
+        </div>
+        <div class="below-board"><span>다음 레벨까지</span><strong><span id="lines">00</span> / 10 줄</strong></div>
+        <div class="progress"><div class="progress-fill" id="progress"></div></div>
+      </div>
+
+      <aside class="side right">
+        <section class="panel">
+          <div class="panel-heading">다음 블록</div>
+          <div class="preview-wrap"><canvas id="next" width="224" height="156" aria-label="다음 블록 미리보기"></canvas></div>
+        </section>
+        <section class="panel">
+          <div class="panel-heading">홀드 <span style="float:right">C</span></div>
+          <div class="preview-wrap hold-wrap"><canvas id="hold" width="224" height="156" aria-label="보관한 블록 미리보기"></canvas></div>
+        </section>
+        <section class="panel side-note"><strong>한 줄을 지울 때마다</strong><br>에너지가 폭발합니다.<br>연속으로 지워 콤보를<br>완성해 보세요 ✦</section>
+      </aside>
+
+      <div class="controls-mobile" aria-label="터치 조작">
+        <button class="touch-button" data-action="left" aria-label="왼쪽">←<small>이동</small></button>
+        <button class="touch-button" data-action="rotate" aria-label="회전">↻<small>회전</small></button>
+        <button class="touch-button" data-action="down" aria-label="아래">↓<small>내리기</small></button>
+        <button class="touch-button" data-action="drop" aria-label="즉시 떨어뜨리기">⇊<small>드롭</small></button>
+      </div>
+    </section>
+    <footer class="footer">BUILT FOR THE <span>NEXT HIGH SCORE</span> ✦</footer>
+  </main>
+
+  <script>
+    (() => {
+      "use strict";
+
+      const COLS = 10;
+      const ROWS = 20;
+      const CELL = 28.2;
+      const COLORS = {
+        I: "#55efff", O: "#ffe66d", T: "#bc78ff", S: "#70ffad",
+        Z: "#ff668a", J: "#718cff", L: "#ffad62"
+      };
+      const SHAPES = {
+        I: [[1, 1, 1, 1]],
+        O: [[1, 1], [1, 1]],
+        T: [[0, 1, 0], [1, 1, 1]],
+        S: [[0, 1, 1], [1, 1, 0]],
+        Z: [[1, 1, 0], [0, 1, 1]],
+        J: [[1, 0, 0], [1, 1, 1]],
+        L: [[0, 0, 1], [1, 1, 1]]
+      };
+
+      const boardCanvas = document.querySelector("#board");
+      const ctx = boardCanvas.getContext("2d");
+      const nextCanvas = document.querySelector("#next");
+      const nextCtx = nextCanvas.getContext("2d");
+      const holdCanvas = document.querySelector("#hold");
+      const holdCtx = holdCanvas.getContext("2d");
+      const overlay = document.querySelector("#overlay");
+      const startButton = document.querySelector("#start-button");
+      const shell = document.querySelector("#board-shell");
+      const bestKey = "neon-stack-best";
+
+      let board;
+      let bag = [];
+      let current = null;
+      let nextType;
+      let heldType = null;
+      let canHold = true;
+      let score = 0;
+      let lines = 0;
+      let level = 1;
+      let best = Number(localStorage.getItem(bestKey)) || 0;
+      let running = false;
+      let gameOver = false;
+      let lastTime = 0;
+      let dropCounter = 0;
+      let particles = [];
+      let audioContext = null;
+      let soundOn = false;
+      let combo = 0;
+
+      function refillBag() {
+        bag = Object.keys(SHAPES);
+        for (let i = bag.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [bag[i], bag[j]] = [bag[j], bag[i]];
+        }
+      }
+
+      function takeType() {
+        if (!bag.length) refillBag();
+        return bag.pop();
+      }
+
+      function makePiece(type) {
+        const shape = SHAPES[type].map(row => [...row]);
+        return { type, shape, x: Math.floor((COLS - shape[0].length) / 2), y: 0 };
+      }
+
+      function resetGame() {
+        board = Array.from({ length: ROWS }, () => Array(COLS).fill(null));
+        bag = [];
+        refillBag();
+        current = makePiece(takeType());
+        nextType = takeType();
+        heldType = null;
+        canHold = true;
+        score = 0;
+        lines = 0;
+        level = 1;
+        combo = 0;
+        particles = [];
+        gameOver = false;
+        updateStats();
+        drawPreviews();
+      }
+
+      function updateStats() {
+        document.querySelector("#score").textContent = String(score).padStart(6, "0");
+        document.querySelector("#best").textContent = String(best).padStart(6, "0");
+        document.querySelector("#level").textContent = String(level).padStart(2, "0");
+        document.querySelector("#level-note").textContent = String(level).padStart(2, "0");
+        document.querySelector("#lines").textContent = String(lines % 10).padStart(2, "0");
+        document.querySelector("#progress").style.width = `${(lines % 10) * 10}%`;
+      }
+
+      function drawCell(context, x, y, size, color, ghost = false) {
+        const pad = size * .075;
+        const px = x * size + pad;
+        const py = y * size + pad;
+        const inner = size - pad * 2;
+        context.save();
+        if (ghost) {
+          context.globalAlpha = .23;
+          context.strokeStyle = color;
+          context.lineWidth = Math.max(1, size * .055);
+          context.shadowColor = color;
+          context.shadowBlur = size * .25;
+          context.strokeRect(px + 1, py + 1, inner - 2, inner - 2);
+          context.restore();
+          return;
+        }
+        context.shadowColor = color;
+        context.shadowBlur = size * .34;
+        const gradient = context.createLinearGradient(px, py, px + inner, py + inner);
+        gradient.addColorStop(0, "#ffffff");
+        gradient.addColorStop(.14, color);
+        gradient.addColorStop(1, color);
+        context.fillStyle = gradient;
+        context.beginPath();
+        context.roundRect(px, py, inner, inner, Math.max(2, size * .16));
+        context.fill();
+        context.shadowBlur = 0;
+        context.globalAlpha = .55;
+        context.fillStyle = "#fff";
+        context.beginPath();
+        context.roundRect(px + inner * .16, py + inner * .12, inner * .68, Math.max(1.5, inner * .1), inner * .08);
+        context.fill();
+        context.restore();
+      }
+
+      function drawPiece(context, piece, size, offsetX = 0, offsetY = 0, ghost = false) {
+        if (!piece) return;
+        piece.shape.forEach((row, y) => row.forEach((value, x) => {
+          if (value) drawCell(context, x + piece.x + offsetX, y + piece.y + offsetY, size, COLORS[piece.type], ghost);
+        }));
+      }
+
+      function drawPreview(canvasContext, canvas, type) {
+        canvasContext.clearRect(0, 0, canvas.width, canvas.height);
+        if (!type) return;
+        const shape = SHAPES[type];
+        const size = 27;
+        const width = shape[0].length * size;
+        const height = shape.length * size;
+        const offsetX = (canvas.width - width) / 2;
+        const offsetY = (canvas.height - height) / 2;
+        canvasContext.save();
+        canvasContext.translate(offsetX, offsetY);
+        shape.forEach((row, y) => row.forEach((value, x) => {
+          if (value) drawCell(canvasContext, x, y, size, COLORS[type]);
+        }));
+        canvasContext.restore();
+      }
+
+      function drawPreviews() {
+        drawPreview(nextCtx, nextCanvas, nextType);
+        drawPreview(holdCtx, holdCanvas, heldType);
+      }
+
+      function collides(piece, dx = 0, dy = 0, shape = piece.shape) {
+        return shape.some((row, y) => row.some((value, x) => {
+          if (!value) return false;
+          const px = piece.x + x + dx;
+          const py = piece.y + y + dy;
+          return px < 0 || px >= COLS || py >= ROWS || (py >= 0 && board[py][px]);
+        }));
+      }
+
+      function rotate() {
+        const rotated = current.shape[0].map((_, x) => current.shape.map(row => row[x]).reverse());
+        for (const kick of [0, -1, 1, -2, 2]) {
+          if (!collides(current, kick, 0, rotated)) {
+            current.shape = rotated;
+            current.x += kick;
+            playTone(440, .045, "sine");
+            draw();
+            return;
+          }
+        }
+      }
+
+      function spawn() {
+        current = makePiece(nextType);
+        nextType = takeType();
+        canHold = true;
+        drawPreviews();
+        if (collides(current)) endGame();
+      }
+
+      function hold() {
+        if (!canHold || !running) return;
+        if (!heldType) {
+          heldType = current.type;
+          spawn();
+        } else {
+          const swap = heldType;
+          heldType = current.type;
+          current = makePiece(swap);
+          if (collides(current)) endGame();
+        }
+        canHold = false;
+        drawPreviews();
+        draw();
+        playTone(320, .07, "triangle");
+      }
+
+      function createBurst(row, count, color) {
+        for (let i = 0; i < count; i++) {
+          particles.push({
+            x: Math.random() * boardCanvas.width,
+            y: row * CELL + CELL / 2,
+            vx: (Math.random() - .5) * 5,
+            vy: (Math.random() - .75) * 5,
+            life: 28 + Math.random() * 25,
+            maxLife: 53,
+            size: 1.5 + Math.random() * 3.5,
+            color
+          });
+        }
+      }
+
+      function lockPiece() {
+        let toppedOut = false;
+        current.shape.forEach((row, y) => row.forEach((value, x) => {
+          if (!value) return;
+          const py = current.y + y;
+          if (py < 0) toppedOut = true;
+          else board[py][current.x + x] = current.type;
+        }));
+        if (toppedOut) { endGame(); return; }
+
+        const fullRows = [];
+        board.forEach((row, index) => { if (row.every(Boolean)) fullRows.push(index); });
+        if (fullRows.length) {
+          combo++;
+          const points = [0, 100, 300, 500, 800][fullRows.length] * level + Math.max(0, combo - 1) * 50 * level;
+          score += points;
+          fullRows.forEach(row => createBurst(row, 34, combo > 1 ? "#ff54c8" : "#57f4ff"));
+          board = board.filter((_, index) => !fullRows.includes(index));
+          while (board.length < ROWS) board.unshift(Array(COLS).fill(null));
+          lines += fullRows.length;
+          const newLevel = Math.floor(lines / 10) + 1;
+          if (newLevel > level) {
+            level = newLevel;
+            playTone(740, .2, "sine");
+          } else playTone(560 + fullRows.length * 100, .12, "triangle");
+          if (fullRows.length === 4) {
+            score += 400 * level;
+            shell.classList.remove("shake");
+            void shell.offsetWidth;
+            shell.classList.add("shake");
+          }
+        } else {
+          combo = 0;
+        }
+        updateStats();
+        if (score > best) {
+          best = score;
+          localStorage.setItem(bestKey, String(best));
+          updateStats();
+        }
+        spawn();
+      }
+
+      function moveDown(soft = false) {
+        if (!running) return;
+        if (!collides(current, 0, 1)) {
+          current.y++;
+          if (soft) score++;
+          if (soft) updateStats();
+        } else lockPiece();
+        dropCounter = 0;
+      }
+
+      function hardDrop() {
+        if (!running) return;
+        let distance = 0;
+        while (!collides(current, 0, 1)) { current.y++; distance++; }
+        score += distance * 2;
+        updateStats();
+        playTone(180, .09, "sawtooth");
+        lockPiece();
+      }
+
+      function drawBackground() {
+        ctx.clearRect(0, 0, boardCanvas.width, boardCanvas.height);
+        ctx.fillStyle = "#090b18";
+        ctx.fillRect(0, 0, boardCanvas.width, boardCanvas.height);
+        ctx.strokeStyle = "rgba(151, 164, 255, .075)";
+        ctx.lineWidth = 1;
+        for (let x = 0; x <= COLS; x++) {
+          ctx.beginPath();
+          ctx.moveTo(x * CELL + .5, 0);
+          ctx.lineTo(x * CELL + .5, boardCanvas.height);
+          ctx.stroke();
+        }
+        for (let y = 0; y <= ROWS; y++) {
+          ctx.beginPath();
+          ctx.moveTo(0, y * CELL + .5);
+          ctx.lineTo(boardCanvas.width, y * CELL + .5);
+          ctx.stroke();
+        }
+      }
+
+      function draw() {
+        drawBackground();
+        if (board) board.forEach((row, y) => row.forEach((type, x) => {
+          if (type) drawCell(ctx, x, y, CELL, COLORS[type]);
+        }));
+        if (current && !gameOver) {
+          let ghostY = current.y;
+          while (!collides({ ...current, y: ghostY }, 0, 1)) ghostY++;
+          drawPiece(ctx, { ...current, y: ghostY }, CELL, 0, 0, true);
+          drawPiece(ctx, current, CELL);
+        }
+        particles = particles.filter(p => p.life > 0);
+        particles.forEach(p => {
+          ctx.globalAlpha = Math.min(1, p.life / 18);
+          ctx.fillStyle = p.color;
+          ctx.shadowColor = p.color;
+          ctx.shadowBlur = 12;
+          ctx.fillRect(p.x, p.y, p.size, p.size);
+          p.x += p.vx;
+          p.y += p.vy;
+          p.vy += .09;
+          p.life--;
+        });
+        ctx.globalAlpha = 1;
+        ctx.shadowBlur = 0;
+      }
+
+      function endGame() {
+        running = false;
+        gameOver = true;
+        playTone(130, .32, "sawtooth");
+        document.querySelector("#overlay-kicker").textContent = "RUN COMPLETE";
+        document.querySelector("#overlay-title").textContent = "게임 오버";
+        document.querySelector("#overlay-copy").textContent = `최종 점수 ${String(score).padStart(6, "0")} · ${lines}줄 클리어`;
+        startButton.textContent = "다시 시작";
+        overlay.classList.remove("hidden");
+        draw();
+      }
+
+      function startGame() {
+        if (!gameOver && !board) resetGame();
+        else if (gameOver) resetGame();
+        running = true;
+        gameOver = false;
+        lastTime = 0;
+        dropCounter = 0;
+        overlay.classList.add("hidden");
+        draw();
+      }
+
+      function togglePause() {
+        if (gameOver || !board) return;
+        running = !running;
+        if (running) {
+          overlay.classList.add("hidden");
+          lastTime = 0;
+        } else {
+          document.querySelector("#overlay-kicker").textContent = "TAKE A BREATH";
+          document.querySelector("#overlay-title").textContent = "일시정지";
+          document.querySelector("#overlay-copy").textContent = "준비되면 다시 이어서 플레이하세요.";
+          startButton.textContent = "계속하기";
+          overlay.classList.remove("hidden");
+        }
+      }
+
+      function frame(time = 0) {
+        const delta = lastTime ? time - lastTime : 0;
+        lastTime = time;
+        if (running) {
+          dropCounter += delta;
+          if (dropCounter > Math.max(85, 800 * Math.pow(.82, level - 1))) moveDown();
+        }
+        if (particles.length || running) draw();
+        requestAnimationFrame(frame);
+      }
+
+      function playTone(frequency, duration, waveform) {
+        if (!soundOn) return;
+        if (!audioContext) audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        const oscillator = audioContext.createOscillator();
+        const gain = audioContext.createGain();
+        oscillator.type = waveform;
+        oscillator.frequency.setValueAtTime(frequency, audioContext.currentTime);
+        gain.gain.setValueAtTime(.055, audioContext.currentTime);
+        gain.gain.exponentialRampToValueAtTime(.001, audioContext.currentTime + duration);
+        oscillator.connect(gain);
+        gain.connect(audioContext.destination);
+        oscillator.start();
+        oscillator.stop(audioContext.currentTime + duration);
+      }
+
+      function perform(action) {
+        if (!running) return;
+        if (action === "left" && !collides(current, -1, 0)) current.x--;
+        if (action === "right" && !collides(current, 1, 0)) current.x++;
+        if (action === "rotate") rotate();
+        if (action === "down") moveDown(true);
+        if (action === "drop") hardDrop();
+        draw();
+      }
+
+      document.addEventListener("keydown", event => {
+        const key = event.key.toLowerCase();
+        if (["arrowleft", "arrowright", "arrowdown", "arrowup", " "].includes(key)) event.preventDefault();
+        if (event.repeat && ["arrowup", " ", "c", "p"].includes(key)) return;
+        if (key === "arrowleft" || key === "a") perform("left");
+        else if (key === "arrowright" || key === "d") perform("right");
+        else if (key === "arrowdown" || key === "s") perform("down");
+        else if (key === "arrowup" || key === "w") perform("rotate");
+        else if (key === " ") perform("drop");
+        else if (key === "c" || key === "shift") hold();
+        else if (key === "p" || key === "escape") togglePause();
+      });
+
+      document.querySelectorAll(".touch-button").forEach(button => {
+        const action = button.dataset.action;
+        let repeatTimer;
+        const stop = () => { clearInterval(repeatTimer); };
+        button.addEventListener("pointerdown", event => {
+          event.preventDefault();
+          perform(action);
+          if (action === "left" || action === "right" || action === "down") {
+            repeatTimer = setInterval(() => perform(action), action === "down" ? 75 : 125);
+          }
+        });
+        button.addEventListener("pointerup", stop);
+        button.addEventListener("pointercancel", stop);
+        button.addEventListener("pointerleave", stop);
+      });
+
+      startButton.addEventListener("click", startGame);
+      document.querySelector("#pause-button").addEventListener("click", togglePause);
+      document.querySelector("#sound-button").addEventListener("click", event => {
+        soundOn = !soundOn;
+        event.currentTarget.style.color = soundOn ? "var(--cyan)" : "";
+        event.currentTarget.setAttribute("aria-label", soundOn ? "사운드 끄기" : "사운드 켜기");
+        if (soundOn) playTone(660, .09, "sine");
+      });
+
+      resetGame();
+      draw();
+      requestAnimationFrame(frame);
+    })();
+  </script>
+</body>
+</html>
